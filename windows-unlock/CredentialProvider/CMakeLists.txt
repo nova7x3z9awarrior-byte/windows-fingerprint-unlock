@@ -3,6 +3,7 @@ project(FingerUnlockProvider LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_library(FingerUnlockProvider SHARED
     Dll.cpp
@@ -20,7 +21,6 @@ add_library(FingerUnlockProvider SHARED
 target_compile_definitions(FingerUnlockProvider PRIVATE
     UNICODE
     _UNICODE
-    WIN32_LEAN_AND_MEAN
     NOMINMAX
 )
 

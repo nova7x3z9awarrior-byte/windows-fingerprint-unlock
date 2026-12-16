@@ -69,8 +69,15 @@ if (_pCredProviderEvents) {
     path: 'windows-unlock/CredentialProvider/CUnlockCredential.cpp',
     role: 'Credential Serialization',
     language: 'cpp',
-    summary: 'Consumes pending credentials once and serializes KERB_INTERACTIVE_UNLOCK_LOGON for Windows LogonUI.',
-    snippet: `std::wstring domain, username, password;
+    summary: 'Enables auto-logon in SetSelected when pending credentials exist and serializes KERB_INTERACTIVE_UNLOCK_LOGON for Windows LogonUI.',
+    snippet: `IFACEMETHODIMP CUnlockCredential::SetSelected(BOOL* pbAutoLogon) {
+    if (pbAutoLogon) {
+        *pbAutoLogon = (_pProvider && _pProvider->HasPendingCredentials()) ? TRUE : FALSE;
+    }
+    return S_OK;
+}
+
+std::wstring domain, username, password;
 if (!_pProvider->ConsumePendingCredentials(domain, username, password)) {
     return S_OK;
 }

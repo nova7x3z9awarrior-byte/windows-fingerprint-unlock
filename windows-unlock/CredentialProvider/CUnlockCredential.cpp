@@ -96,7 +96,7 @@ IFACEMETHODIMP CUnlockCredential::SetSelected(BOOL* pbAutoLogon)
 {
     if (pbAutoLogon)
     {
-        *pbAutoLogon = FALSE;
+        *pbAutoLogon = (_pProvider && _pProvider->HasPendingCredentials()) ? TRUE : FALSE;
     }
     return S_OK;
 }

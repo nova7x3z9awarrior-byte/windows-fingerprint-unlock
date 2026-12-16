@@ -24,6 +24,7 @@ public:
     IFACEMETHODIMP GetCredentialCount(DWORD* pdwCount, DWORD* pdwDefault, BOOL* pbAutoLogonWithDefault) override;
     IFACEMETHODIMP GetCredentialAt(DWORD dwIndex, ICredentialProviderCredential** ppcpc) override;
 
+    bool HasPendingCredentials() const;
     bool ConsumePendingCredentials(std::wstring& domain, std::wstring& username, std::wstring& password);
 
 private:

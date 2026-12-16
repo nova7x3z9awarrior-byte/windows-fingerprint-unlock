@@ -12,11 +12,6 @@ namespace
     constexpr DWORD kUnlockMagic = 0x46554C4B; // 'FULK'
     constexpr DWORD kMaxFieldChars = 512;
 
-    struct FieldSpec
-    {
-        CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR desc;
-    };
-
     const CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR g_rgFieldDescriptors[UFI_NUM_FIELDS] =
     {
         { UFI_TILE_IMAGE, CPFT_TILE_IMAGE, const_cast<PWSTR>(L"FingerUnlock"), CPFG_CREDENTIAL_PROVIDER_LOGO },
@@ -228,6 +223,15 @@ IFACEMETHODIMP CUnlockProvider::GetCredentialAt(DWORD dwIndex, ICredentialProvid
     return _pCredential->QueryInterface(IID_ICredentialProviderCredential, reinterpret_cast<void**>(ppcpc));
 }
 
+bool CUnlockProvider::HasPendingCredentials() const
+{
+    auto* pCs = const_cast<CRITICAL_SECTION*>(&_cs);
+    EnterCriticalSection(pCs);
+    bool has = _hasPendingUnlock;
+    LeaveCriticalSection(pCs);
+    return has;
+}
+
 bool CUnlockProvider::ConsumePendingCredentials(std::wstring& domain, std::wstring& username, std::wstring& password)
 {
     bool hasCreds = false;
@@ -303,7 +307,7 @@ void CUnlockProvider::RunPipeListener()
         kPipeName,
         PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-        1,
+        4,
         256,
         4096,
         0,
@@ -435,7 +439,22 @@ void CUnlockProvider::RunPipeListener()
         }
 
         DWORD written = 0;
-        WriteFile(hPipe, &ack, 1, &written, nullptr);
+        OVERLAPPED ovWrite = {};
+        ovWrite.hEvent = hIoEvent;
+        ResetEvent(hIoEvent);
+        BOOL writeOk = WriteFile(hPipe, &ack, 1, &written, &ovWrite);
+        if (!writeOk && GetLastError() == ERROR_IO_PENDING)
+        {
+            HANDLE waitHandles[2] = { _hStopEvent, hIoEvent };
+            if (WaitForMultipleObjects(2, waitHandles, FALSE, 2000) == WAIT_OBJECT_0 + 1)
+            {
+                GetOverlappedResult(hPipe, &ovWrite, &written, FALSE);
+            }
+            else
+            {
+                CancelIo(hPipe);
+            }
+        }
         FlushFileBuffers(hPipe);
         DisconnectNamedPipe(hPipe);
 

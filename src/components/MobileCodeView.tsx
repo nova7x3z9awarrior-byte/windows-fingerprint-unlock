@@ -259,6 +259,27 @@ Future<bool> unlockWindowsPc() async {
       <pre className="mt-5 p-4 text-xs font-mono bg-slate-950 text-slate-100 rounded-lg overflow-x-auto leading-relaxed max-h-[520px]">
         {code}
       </pre>
+
+      <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
+        <div>
+          <div className="font-semibold text-slate-900">1. Permissions Required</div>
+          <p className="mt-1 leading-relaxed">
+            Request <span className="font-mono text-slate-800">USE_BIOMETRIC</span>, <span className="font-mono text-slate-800">INTERNET</span>, and <span className="font-mono text-slate-800">CAMERA</span> (for QR pairing).
+          </p>
+        </div>
+        <div>
+          <div className="font-semibold text-slate-900">2. Allow Local LAN HTTP</div>
+          <p className="mt-1 leading-relaxed">
+            On Android 9+, set <span className="font-mono text-slate-800">android:usesCleartextTraffic="true"</span> or whitelist local <span className="font-mono text-slate-800">192.168.x.x</span> in Network Security Config.
+          </p>
+        </div>
+        <div>
+          <div className="font-semibold text-slate-900">3. Save Scanned QR Fields</div>
+          <p className="mt-1 leading-relaxed">
+            Store <span className="font-mono text-slate-800">host</span>, <span className="font-mono text-slate-800">port</span>, <span className="font-mono text-slate-800">deviceId</span>, and <span className="font-mono text-slate-800">secret</span> in EncryptedSharedPreferences / Keychain.
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

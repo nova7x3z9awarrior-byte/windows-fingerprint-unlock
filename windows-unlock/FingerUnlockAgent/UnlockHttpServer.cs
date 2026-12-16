@@ -72,15 +72,32 @@ public sealed class UnlockHttpServer : IDisposable
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
+    private async Task HandleClientAsync(TcpClient client, CancellationToken outerCt)
     {
+        using var clientCts = CancellationTokenSource.CreateLinkedTokenSource(outerCt);
+        clientCts.CancelAfter(TimeSpan.FromSeconds(5));
+        CancellationToken ct = clientCts.Token;
+
         using (client)
         {
             client.ReceiveTimeout = 5000;
             client.SendTimeout = 5000;
             using var stream = client.GetStream();
 
-            var request = await ReadHttpRequestAsync(stream, ct);
+            ParsedHttpRequest? request;
+            try
+            {
+                request = await ReadHttpRequestAsync(stream, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (IOException)
+            {
+                return;
+            }
+
             if (request == null)
             {
                 await WriteJsonAsync(stream, 400, new { ok = false, error = "Malformed HTTP request" }, ct);

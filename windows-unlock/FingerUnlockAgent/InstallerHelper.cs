@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.ServiceProcess;
 using Microsoft.Win32;
@@ -10,12 +12,43 @@ public static class InstallerHelper
     public const string ProviderGuid = "{A7F3C2B1-9E4D-4B8A-9C12-7E5D1A2B3C4D}";
     public const string ServiceName = "FingerUnlockService";
     public const string DllFileName = "FingerUnlockProvider.dll";
+    public const string InstallDir = @"C:\Program Files\FingerUnlock";
+
+    private const int LOGON32_LOGON_INTERACTIVE = 2;
+    private const int LOGON32_PROVIDER_DEFAULT = 0;
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool LogonUserW(
+        string lpszUsername,
+        string? lpszDomain,
+        string lpszPassword,
+        int dwLogonType,
+        int dwLogonProvider,
+        out IntPtr phToken);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     public static bool IsAdministrator()
     {
         using var identity = WindowsIdentity.GetCurrent();
         var principal = new WindowsPrincipal(identity);
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    public static bool VerifyWindowsCredentials(string domain, string username, string password, out string errorMessage)
+    {
+        string? targetDomain = string.IsNullOrWhiteSpace(domain) || domain.Trim() == "." ? "." : domain.Trim();
+        if (LogonUserW(username.Trim(), targetDomain, password, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, out IntPtr token))
+        {
+            CloseHandle(token);
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        int err = Marshal.GetLastWin32Error();
+        errorMessage = new Win32Exception(err).Message;
+        return false;
     }
 
     public static string InstallAll(int port)
@@ -32,8 +65,27 @@ public static class InstallerHelper
             throw new FileNotFoundException($"Could not find {DllFileName} next to FingerUnlockAgent.exe.", sourceDll);
         }
 
+        Directory.CreateDirectory(InstallDir);
+
+        string currentExe = Environment.ProcessPath ?? Path.Combine(appDir, "FingerUnlockAgent.exe");
+        string installedExe = Path.Combine(InstallDir, "FingerUnlockAgent.exe");
+        string installedDll = Path.Combine(InstallDir, DllFileName);
+
+        RunProcess("sc.exe", $"stop {ServiceName}", ignoreExit: true);
+        RunProcess("sc.exe", $"delete {ServiceName}", ignoreExit: true);
+        Thread.Sleep(500);
+
+        if (!string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(installedExe), StringComparison.OrdinalIgnoreCase))
+        {
+            File.Copy(currentExe, installedExe, overwrite: true);
+        }
+        if (!string.Equals(Path.GetFullPath(sourceDll), Path.GetFullPath(installedDll), StringComparison.OrdinalIgnoreCase))
+        {
+            File.Copy(sourceDll, installedDll, overwrite: true);
+        }
+
         string system32Dll = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), DllFileName);
-        File.Copy(sourceDll, system32Dll, overwrite: true);
+        File.Copy(installedDll, system32Dll, overwrite: true);
 
         // Register COM CLSID
         using (var clsidKey = Registry.LocalMachine.CreateSubKey($@"SOFTWARE\Classes\CLSID\{ProviderGuid}"))
@@ -50,21 +102,17 @@ public static class InstallerHelper
             cpKey.SetValue(null, "FingerUnlock Credential Provider");
         }
 
-        // Install / Start Windows Service
-        string exePath = Environment.ProcessPath ?? Path.Combine(appDir, "FingerUnlockAgent.exe");
-        RunProcess("sc.exe", $"stop {ServiceName}", ignoreExit: true);
-        RunProcess("sc.exe", $"delete {ServiceName}", ignoreExit: true);
-        Thread.Sleep(500);
-
-        RunProcess("sc.exe", $"create {ServiceName} binPath= \"\\\"{exePath}\\\" --service\" start= auto DisplayName= \"FingerUnlock Mobile Service\"");
-        RunProcess("sc.exe", $"description {ServiceName} \"Receives authenticated mobile fingerprint unlock signals over LAN Wi-Fi.\"");
+        // Install & Start Windows Service from permanent Program Files location
+        RunProcess("sc.exe", $@"create {ServiceName} binPath= ""\""{installedExe}\"" --service"" start= auto DisplayName= ""FingerUnlock Mobile Service""");
+        RunProcess("sc.exe", $@"description {ServiceName} ""Receives authenticated mobile fingerprint unlock signals over LAN Wi-Fi.""");
+        RunProcess("sc.exe", $"failure {ServiceName} reset= 86400 actions= restart/5000/restart/5000/restart/5000", ignoreExit: true);
         RunProcess("sc.exe", $"start {ServiceName}");
 
         // Open Windows Firewall on Private networks
         RunProcess("netsh", "advfirewall firewall delete rule name=\"FingerUnlock Agent\"", ignoreExit: true);
         RunProcess("netsh", $"advfirewall firewall add rule name=\"FingerUnlock Agent\" dir=in action=allow protocol=TCP localport={port} profile=private");
 
-        return "Credential Provider DLL registered, Windows Service started, and Firewall rule added.";
+        return $"Installed to {InstallDir}, registered Credential Provider DLL, started Windows Service, and opened Firewall port {port}.";
     }
 
     public static string UninstallAll()

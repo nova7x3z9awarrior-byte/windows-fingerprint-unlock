@@ -157,16 +157,33 @@ public sealed class MainForm : Form
             return;
         }
 
+        string domain = string.IsNullOrWhiteSpace(_txtDomain.Text) ? "." : _txtDomain.Text.Trim();
+        string user = _txtUsername.Text.Trim();
+        string pass = _txtPassword.Text;
+
+        if (!InstallerHelper.VerifyWindowsCredentials(domain, user, pass, out string winErr))
+        {
+            var choice = MessageBox.Show(
+                $"Windows rejected this password check ({winErr}).\n\nNote: Use your actual Windows / Microsoft account password, NOT a 4-digit Windows Hello PIN.\n\nSave anyway?",
+                "Credential Verification Warning",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (choice != DialogResult.Yes)
+            {
+                return;
+            }
+        }
+
         try
         {
             var cfg = ConfigStore.Load();
-            cfg.Domain = string.IsNullOrWhiteSpace(_txtDomain.Text) ? "." : _txtDomain.Text.Trim();
-            cfg.Username = _txtUsername.Text.Trim();
+            cfg.Domain = domain;
+            cfg.Username = user;
             cfg.Port = (int)_numPort.Value;
-            cfg.EncryptedPasswordBase64 = ConfigStore.ProtectString(_txtPassword.Text);
+            cfg.EncryptedPasswordBase64 = ConfigStore.ProtectString(pass);
             ConfigStore.Save(cfg);
             _txtPassword.Clear();
-            AppendLog("Windows credentials encrypted with DPAPI and saved.");
+            AppendLog("Windows credentials verified, encrypted with DPAPI, and saved.");
         }
         catch (Exception ex)
         {
