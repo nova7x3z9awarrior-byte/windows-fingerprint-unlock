@@ -3,13 +3,13 @@
 #include <ntsecapi.h>
 #include <credentialprovider.h>
 
-// KERB_INTERACTIVE_UNLOCK_LOGON is a Credential Provider sample structure;
+// FINGER_KERB_INTERACTIVE_UNLOCK_LOGON is a Credential Provider sample structure;
 // it is not declared by the Windows SDK headers.
-typedef struct _KERB_INTERACTIVE_UNLOCK_LOGON
+typedef struct _FINGER_FINGER_KERB_INTERACTIVE_UNLOCK_LOGON
 {
     KERB_INTERACTIVE_LOGON Logon;
     LUID LogonId;
-} KERB_INTERACTIVE_UNLOCK_LOGON;
+} FINGER_KERB_INTERACTIVE_UNLOCK_LOGON;
 
 HRESULT FieldDescriptorCoTaskMemCopy(
     const CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR& rcpfd,
