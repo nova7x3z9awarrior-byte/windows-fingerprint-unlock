@@ -72,7 +72,7 @@ HRESULT RetrieveNegotiateAuthPackage(ULONG* pulAuthPackage)
     }
 
     LSA_STRING lsaPackageName;
-    const char szName[] = NEGOSSP_NAME_A;
+    const char szName[] = "Negotiate";
     lsaPackageName.Buffer = const_cast<PCHAR>(szName);
     lsaPackageName.Length = static_cast<USHORT>(sizeof(szName) - 1);
     lsaPackageName.MaximumLength = static_cast<USHORT>(sizeof(szName));
@@ -123,7 +123,7 @@ HRESULT KerbInteractiveUnlockLogonPack(
     if (cpus == CPUS_UNLOCK_WORKSTATION)
     {
         auto* pUnlock = reinterpret_cast<KERB_INTERACTIVE_UNLOCK_LOGON*>(pBuf);
-        pUnlock->Logon.MessageType = KerbInteractiveUnlockLogon;
+        pUnlock->Logon.MessageType = KerbWorkstationUnlockLogon;
         pLogon = &pUnlock->Logon;
     }
     else
