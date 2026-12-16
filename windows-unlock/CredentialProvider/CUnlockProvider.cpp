@@ -8,6 +8,12 @@
 
 namespace
 {
+    // These documented Credential Provider field GUIDs are not declared by
+    // every Windows SDK revision, so define them locally.
+    constexpr GUID CPFG_CREDENTIAL_PROVIDER_LOGO =
+        { 0x2d837775, 0xf6cd, 0x464e, { 0xa7, 0x45, 0x48, 0x2f, 0xd0, 0xb4, 0x74, 0x93 } };
+    constexpr GUID CPFG_CREDENTIAL_PROVIDER_LABEL =
+        { 0x286bbff3, 0xbad4, 0x438f, { 0xb0, 0x07, 0x79, 0xb7, 0x26, 0x7c, 0x3d, 0x48 } };
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\FingerUnlockPipe";
     constexpr DWORD kUnlockMagic = 0x46554C4B; // 'FULK'
     constexpr DWORD kMaxFieldChars = 512;
