@@ -12,9 +12,17 @@ public sealed class UnlockHttpServer : IDisposable
     private readonly int _port;
     private readonly Action<string> _log;
     private readonly ConcurrentDictionary<string, DateTime> _nonces = new();
+    private readonly ConcurrentDictionary<string, FailureTracker> _rateLimits = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _acceptLoop;
+
+    private sealed class FailureTracker
+    {
+        public int Count;
+        public DateTime WindowStartUtc;
+        public DateTime LockedUntilUtc;
+    }
 
     public UnlockHttpServer(int port, Action<string> log)
     {
@@ -78,6 +86,8 @@ public sealed class UnlockHttpServer : IDisposable
         clientCts.CancelAfter(TimeSpan.FromSeconds(5));
         CancellationToken ct = clientCts.Token;
 
+        string remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
+
         using (client)
         {
             client.ReceiveTimeout = 5000;
@@ -125,22 +135,28 @@ public sealed class UnlockHttpServer : IDisposable
 
             if (request.Method == "POST" && request.Path == "/challenge")
             {
+                if (IsIpLockedOut(remoteIp))
+                {
+                    await WriteJsonAsync(stream, 429, new { ok = false, error = "Too many failed unlock attempts. Try again in 60 seconds." }, ct);
+                    return;
+                }
+
                 CleanupExpiredNonces();
-                if (_nonces.Count > 100)
+                if (_nonces.Count >= 20)
                 {
                     await WriteJsonAsync(stream, 429, new { ok = false, error = "Too many pending challenges" }, ct);
                     return;
                 }
 
                 string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-                _nonces[nonce] = DateTime.UtcNow.AddSeconds(20);
-                await WriteJsonAsync(stream, 200, new { ok = true, nonce, expiresInSec = 20 }, ct);
+                _nonces[nonce] = DateTime.UtcNow.AddSeconds(15);
+                await WriteJsonAsync(stream, 200, new { ok = true, nonce, expiresInSec = 15 }, ct);
                 return;
             }
 
             if (request.Method == "POST" && request.Path == "/unlock")
             {
-                await HandleUnlockAsync(stream, request.Body, ct);
+                await HandleUnlockAsync(stream, request.Body, remoteIp, ct);
                 return;
             }
 
@@ -148,8 +164,15 @@ public sealed class UnlockHttpServer : IDisposable
         }
     }
 
-    private async Task HandleUnlockAsync(NetworkStream stream, string body, CancellationToken ct)
+    private async Task HandleUnlockAsync(NetworkStream stream, string body, string remoteIp, CancellationToken ct)
     {
+        if (IsIpLockedOut(remoteIp))
+        {
+            _log($"Blocked unlock from {remoteIp}: rate limit active.");
+            await WriteJsonAsync(stream, 429, new { ok = false, error = "Too many failed attempts. Locked out for 60s." }, ct);
+            return;
+        }
+
         UnlockRequest? payload;
         try
         {
@@ -167,25 +190,29 @@ public sealed class UnlockHttpServer : IDisposable
         if (payload == null ||
             string.IsNullOrWhiteSpace(payload.DeviceId) ||
             string.IsNullOrWhiteSpace(payload.Nonce) ||
+            payload.Nonce.Length != 48 ||
             string.IsNullOrWhiteSpace(payload.Signature))
         {
-            await WriteJsonAsync(stream, 400, new { ok = false, error = "Missing required fields" }, ct);
+            RecordFailure(remoteIp);
+            await WriteJsonAsync(stream, 400, new { ok = false, error = "Missing or malformed fields" }, ct);
             return;
         }
 
-        // Single-use nonce check
+        // Single-use nonce check (15s TTL)
         if (!_nonces.TryRemove(payload.Nonce, out DateTime expiresAt) || DateTime.UtcNow > expiresAt)
         {
-            _log($"Rejected unlock from {payload.DeviceId}: invalid or expired nonce.");
+            RecordFailure(remoteIp);
+            _log($"Rejected unlock from {payload.DeviceId} ({remoteIp}): invalid or expired nonce.");
             await WriteJsonAsync(stream, 401, new { ok = false, error = "Invalid or expired nonce" }, ct);
             return;
         }
 
-        // Timestamp window check (+/- 45 seconds)
+        // Timestamp window check (+/- 30 seconds)
         long nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (Math.Abs(nowUnix - payload.Timestamp) > 45)
+        if (Math.Abs(nowUnix - payload.Timestamp) > 30)
         {
-            _log($"Rejected unlock from {payload.DeviceId}: clock drift exceeded 45s.");
+            RecordFailure(remoteIp);
+            _log($"Rejected unlock from {payload.DeviceId} ({remoteIp}): clock drift exceeded 30s.");
             await WriteJsonAsync(stream, 401, new { ok = false, error = "Timestamp expired" }, ct);
             return;
         }
@@ -196,7 +223,8 @@ public sealed class UnlockHttpServer : IDisposable
 
         if (device == null)
         {
-            _log($"Rejected unlock: unknown deviceId {payload.DeviceId}.");
+            RecordFailure(remoteIp);
+            _log($"Rejected unlock from {remoteIp}: unknown deviceId {payload.DeviceId}.");
             await WriteJsonAsync(stream, 401, new { ok = false, error = "Unknown device" }, ct);
             return;
         }
@@ -214,7 +242,8 @@ public sealed class UnlockHttpServer : IDisposable
             if (providedBytes.Length != expectedUtf8.Length ||
                 !CryptographicOperations.FixedTimeEquals(providedBytes, expectedUtf8))
             {
-                _log($"Rejected unlock from {device.DeviceName}: HMAC mismatch.");
+                RecordFailure(remoteIp);
+                _log($"Rejected unlock from {device.DeviceName} ({remoteIp}): HMAC mismatch.");
                 await WriteJsonAsync(stream, 401, new { ok = false, error = "Invalid signature" }, ct);
                 return;
             }
@@ -223,6 +252,8 @@ public sealed class UnlockHttpServer : IDisposable
         {
             CryptographicOperations.ZeroMemory(secretBytes);
         }
+
+        _rateLimits.TryRemove(remoteIp, out _);
 
         if (string.IsNullOrWhiteSpace(cfg.Username) || string.IsNullOrWhiteSpace(cfg.EncryptedPasswordBase64))
         {
@@ -241,7 +272,7 @@ public sealed class UnlockHttpServer : IDisposable
                 return;
             }
 
-            _log($"Unlock signal accepted for {device.DeviceName} ({device.DeviceId}).");
+            _log($"Unlock signal accepted for {device.DeviceName} ({device.DeviceId}) from {remoteIp}.");
             await WriteJsonAsync(stream, 200, new { ok = true, unlocked = true }, ct);
         }
         catch (TimeoutException)
@@ -257,6 +288,44 @@ public sealed class UnlockHttpServer : IDisposable
         finally
         {
             password = string.Empty;
+        }
+    }
+
+    private bool IsIpLockedOut(string ip)
+    {
+        if (!_rateLimits.TryGetValue(ip, out var tracker)) return false;
+        lock (tracker)
+        {
+            if (tracker.LockedUntilUtc > DateTime.UtcNow) return true;
+            if ((DateTime.UtcNow - tracker.WindowStartUtc).TotalSeconds > 60)
+            {
+                _rateLimits.TryRemove(ip, out _);
+            }
+            return false;
+        }
+    }
+
+    private void RecordFailure(string ip)
+    {
+        var tracker = _rateLimits.GetOrAdd(ip, _ => new FailureTracker { WindowStartUtc = DateTime.UtcNow });
+        lock (tracker)
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - tracker.WindowStartUtc).TotalSeconds > 60)
+            {
+                tracker.WindowStartUtc = now;
+                tracker.Count = 1;
+                tracker.LockedUntilUtc = DateTime.MinValue;
+            }
+            else
+            {
+                tracker.Count++;
+                if (tracker.Count >= 5)
+                {
+                    tracker.LockedUntilUtc = now.AddSeconds(60);
+                    _log($"SECURITY: Rate-limited IP {ip} for 60s after 5 failed unlock attempts.");
+                }
+            }
         }
     }
 

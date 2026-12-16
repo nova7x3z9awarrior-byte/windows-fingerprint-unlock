@@ -26,8 +26,12 @@ internal static class Program
             return 0;
         }
 
-        ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        var app = new System.Windows.Application
+        {
+            ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose
+        };
+        var window = new MainWindow();
+        app.Run(window);
         return 0;
     }
 }

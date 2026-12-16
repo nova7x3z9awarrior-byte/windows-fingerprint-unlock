@@ -30,6 +30,7 @@ public static class ConfigStore
     private static readonly string ConfigPath = Path.Combine(ConfigDir, "config.json");
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("FingerUnlock-DPAPI-Entropy-v1");
 
+    public static string GetConfigDirectory() => ConfigDir;
     public static string GetConfigPath() => ConfigPath;
 
     public static void EnsureSecureDirectory()

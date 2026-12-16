@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, FolderGit2, LockKeyhole, Smartphone } from 'lucide-react';
+import { BrandLogo } from './components/BrandLogo';
 import { PairingSimulator, type PairingProfile } from './components/PairingSimulator';
 import { MobileCodeView } from './components/MobileCodeView';
 import { FilesInspector } from './components/FilesInspector';
@@ -19,13 +20,13 @@ const ARCHITECTURE_ROWS = [
     component: 'FingerUnlockProvider.dll',
     layer: 'Windows LogonUI COM DLL',
     path: 'windows-unlock/CredentialProvider/',
-    detail: 'C++17 Credential Provider listening on local Named Pipe \\\\.\\pipe\\FingerUnlockPipe (LocalSystem/Admin ACL).',
+    detail: 'C++17 Credential Provider (/MT static CRT) listening on Named Pipe \\\\.\\pipe\\FingerUnlockPipe (LocalSystem/Admin ACL).',
   },
   {
     component: 'FingerUnlockAgent.exe',
-    layer: 'Windows Service + Setup UI',
+    layer: 'Solid WPF App + Service',
     path: 'windows-unlock/FingerUnlockAgent/',
-    detail: '.NET 8 single-file executable handling DPAPI credential storage, QR pairing, and HTTP challenge-response on port 59421.',
+    detail: '.NET 8 desktop app with Setup Guide, Live Diagnostics, DPAPI vault, 15s nonce, 30s skew check, and 5-try/60s IP rate lockout.',
   },
   {
     component: 'build-windows.yml',
@@ -56,9 +57,10 @@ export default function App() {
               e.preventDefault();
               setActiveTab('overview');
             }}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            FingerUnlock Studio
+            <BrandLogo size={28} />
+            <span>FingerUnlock Studio</span>
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
@@ -200,18 +202,20 @@ export default function App() {
 
               <div className="bg-white border border-slate-200 rounded-xl p-6">
                 <LockKeyhole className="w-5 h-5 text-teal-700 mb-3" />
-                <h2 className="text-base font-semibold text-slate-900">02. Install on Windows PC</h2>
+                <h2 className="text-base font-semibold text-slate-900">02. Run install.bat First</h2>
                 <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  Download <span className="font-mono text-xs text-slate-800">FingerUnlock-Windows-x64.zip</span> from the GitHub Actions tab, extract it, and run{' '}
-                  <span className="font-mono text-xs text-slate-800">install.bat</span> as Administrator.
+                  Extract <span className="font-mono text-xs text-slate-800">FingerUnlock-Windows-x64.zip</span> and right-click{' '}
+                  <span className="font-mono text-xs text-slate-800">install.bat</span> → Run as administrator. Never open{' '}
+                  <span className="font-mono text-xs text-slate-800">FingerUnlockProvider.dll</span> manually—it installs automatically.
                 </p>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl p-6">
                 <Smartphone className="w-5 h-5 text-teal-700 mb-3" />
-                <h2 className="text-base font-semibold text-slate-900">03. Pair &amp; Unlock</h2>
+                <h2 className="text-base font-semibold text-slate-900">03. Follow In-App Setup Guide</h2>
                 <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  Save your Windows login in the setup window (DPAPI encrypted), generate a pairing QR code, scan it in your mobile app, and unlock <span className="font-mono text-xs text-slate-800">Win + L</span> with your fingerprint.
+                  <span className="font-mono text-xs text-slate-800">FingerUnlockAgent.exe</span> opens with a built-in{' '}
+                  <strong className="font-medium text-slate-900">Setup Guide</strong> tab, live system health checks, DPAPI password saving, and QR pairing for your phone.
                 </p>
               </div>
             </section>

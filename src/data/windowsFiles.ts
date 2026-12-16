@@ -97,15 +97,18 @@ SecureZeroMemory(&password[0], password.size() * sizeof(wchar_t));`,
   },
   {
     path: 'windows-unlock/FingerUnlockAgent/UnlockHttpServer.cs',
-    role: 'Companion Service HTTP API',
+    role: 'Hardened HTTP API',
     language: 'csharp',
-    summary: 'Handles GET /ping, POST /challenge (single-use nonce), and POST /unlock (HMAC-SHA256 verification) on port 59421.',
-    snippet: `string message = $"{payload.DeviceId}:{payload.Nonce}:{payload.Timestamp}";
+    summary: 'Handles /ping, /challenge (15s nonce), and /unlock with HMAC-SHA256 verification, 30s skew check, and 5-attempt/60s IP rate lockout.',
+    snippet: `if (IsIpLockedOut(remoteIp)) {
+    await WriteJsonAsync(stream, 429, new { ok = false, error = "Locked out for 60s." }, ct);
+    return;
+}
+string message = $"{payload.DeviceId}:{payload.Nonce}:{payload.Timestamp}";
 using var hmac = new HMACSHA256(secretBytes);
 byte[] expectedBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(message));
-string expectedHex = Convert.ToHexString(expectedBytes).ToLowerInvariant();
-
 if (!CryptographicOperations.FixedTimeEquals(providedBytes, expectedUtf8)) {
+    RecordFailure(remoteIp);
     await WriteJsonAsync(stream, 401, new { ok = false, error = "Invalid signature" }, ct);
     return;
 }
