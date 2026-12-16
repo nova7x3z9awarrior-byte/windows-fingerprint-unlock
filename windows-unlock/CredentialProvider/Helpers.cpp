@@ -108,7 +108,7 @@ HRESULT KerbInteractiveUnlockLogonPack(
 
     const DWORD cbStrings = static_cast<DWORD>((cchDomain + cchUser + cchPass) * sizeof(WCHAR));
     const DWORD cbHeader = (cpus == CPUS_UNLOCK_WORKSTATION)
-        ? sizeof(KERB_INTERACTIVE_UNLOCK_LOGON)
+        ? sizeof(FINGER_KERB_INTERACTIVE_UNLOCK_LOGON)
         : sizeof(KERB_INTERACTIVE_LOGON);
     const DWORD cbTotal = cbHeader + cbStrings;
 
@@ -122,7 +122,7 @@ HRESULT KerbInteractiveUnlockLogonPack(
     KERB_INTERACTIVE_LOGON* pLogon = nullptr;
     if (cpus == CPUS_UNLOCK_WORKSTATION)
     {
-        auto* pUnlock = reinterpret_cast<KERB_INTERACTIVE_UNLOCK_LOGON*>(pBuf);
+        auto* pUnlock = reinterpret_cast<FINGER_KERB_INTERACTIVE_UNLOCK_LOGON*>(pBuf);
         pUnlock->Logon.MessageType = KerbWorkstationUnlockLogon;
         pLogon = &pUnlock->Logon;
     }
