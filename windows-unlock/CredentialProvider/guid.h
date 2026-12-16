@@ -1,0 +1,6 @@
+#pragma once
+#include <guiddef.h>
+
+// {A7F3C2B1-9E4D-4B8A-9C12-7E5D1A2B3C4D}
+DEFINE_GUID(CLSID_FingerUnlockProvider,
+    0xa7f3c2b1, 0x9e4d, 0x4b8a, 0x9c, 0x12, 0x7e, 0x5d, 0x1a, 0x2b, 0x3c, 0x4d);

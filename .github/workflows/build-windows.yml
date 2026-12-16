@@ -1,0 +1,60 @@
+name: Build Windows EXE & Credential Provider
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Configure & Build C++ Credential Provider (x64)
+        shell: pwsh
+        run: |
+          cmake -S windows-unlock/CredentialProvider -B build-cp -A x64
+          cmake --build build-cp --config Release
+
+      - name: Publish FingerUnlockAgent.exe (Self-Contained Win-x64)
+        shell: pwsh
+        run: |
+          dotnet publish windows-unlock/FingerUnlockAgent/FingerUnlockAgent.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o publish-agent
+
+      - name: Package Windows Bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          Copy-Item "publish-agent/FingerUnlockAgent.exe" "dist-windows/FingerUnlockAgent.exe"
+          Copy-Item "build-cp/Release/FingerUnlockProvider.dll" "dist-windows/FingerUnlockProvider.dll"
+          Copy-Item "windows-unlock/install.bat" "dist-windows/install.bat"
+          Copy-Item "windows-unlock/uninstall.bat" "dist-windows/uninstall.bat"
+          Copy-Item "windows-unlock/README.md" "dist-windows/README.md"
+          Compress-Archive -Path "dist-windows/*" -DestinationPath "FingerUnlock-Windows-x64.zip" -Force
+
+      - name: Upload Windows Build Artifact (.exe + .dll)
+        uses: actions/upload-artifact@v4
+        with:
+          name: FingerUnlock-Windows-x64
+          path: |
+            dist-windows/
+            FingerUnlock-Windows-x64.zip
+          retention-days: 90

@@ -1,0 +1,4 @@
+LIBRARY FingerUnlockProvider
+EXPORTS
+    DllCanUnloadNow     PRIVATE
+    DllGetClassObject   PRIVATE

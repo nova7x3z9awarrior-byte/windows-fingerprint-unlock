@@ -1,0 +1,6 @@
+{
+  "name": "FingerUnlock Studio",
+  "description": "Wi-Fi fingerprint PC unlock architecture, Windows Credential Provider DLL and companion EXE source code, GitHub Actions Windows build pipeline, and mobile integration guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
